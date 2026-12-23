@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: srs-realeza
+    runtime: static
+    buildCommand: "true"
+    staticPublishPath: ./site
