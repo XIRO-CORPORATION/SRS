@@ -577,21 +577,23 @@ const comuns=['perfil','ajuda','sobre','comunicados','prazos','avisos','mensagen
 const prof=['home','turmas','pautas','rascunhos','geral','minipauta','importar','documentos','assinaturas','resumo','conselho'];
 const secr=['secretaria','contas','matriculas','atribuicoes','importar','documentos','assinaturas','minipauta','geral','relatorios','resumo','entregas','boletim','faltas','conselho'];
 function permitido(i){if(livres.includes(i))return i;if(!sessao?.perfil)return'login';if(sessao.perfil.trocar_senha)return'first';if(i==='first')return i;
-const f=sessao.perfil.funcoes.map(x=>x.funcao);if(f.includes('diretor_geral')||f.includes('diretor_pedagogico'))return i==='home'?'direcao':i;
+const f=sessao.perfil.funcoes.map(x=>x.funcao);if(f.includes('admin_tecnico'))return i;if(f.includes('diretor_geral')||f.includes('diretor_pedagogico'))return i==='home'?'direcao':i;
 if(f.includes('secretaria'))return secr.includes(i)||comuns.includes(i)?i:'secretaria';return prof.includes(i)||comuns.includes(i)?i:'home'}
 const mostrar=show;show=i=>mostrar(permitido(i));
+const nu=s=>{const w=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().split(/\s+/);return w.length>1?w[0]+'.'+w[w.length-1]:w[0]};
 async function entrar(user,senha){sessao=null;let t;try{t=await api('/auth/v1/token?grant_type=password',{email:user+'@srs.local',password:senha})}catch(e){if(e.codigo==='invalid_credentials')throw Error('Utilizador ou senha errados.');throw e}
 sessao={token:t.access_token,user,senha};
 const [p]=await api(`/rest/v1/perfis?id=eq.${t.user.id}&select=nome,ativo,trocar_senha,funcoes(funcao)`);
 if(!p){sessao=null;throw Error('Conta sem perfil. Corra o ficheiro 03_gestores.sql.')}
 if(!p.ativo){sessao=null;throw Error('Conta suspensa.')}
 sessao.perfil=p;if(!p.trocar_senha)await carregarAlunos()}
-function destino(){const p=sessao.perfil,f=p.funcoes.map(x=>x.funcao),dir=f.includes('diretor_geral')||f.includes('diretor_pedagogico');
-const cargo=f.includes('diretor_geral')?'Director Geral':f.includes('diretor_pedagogico')?'Subdirector Pedagógico':f.includes('secretaria')?'Secretária Pedagógica':f.includes('professor')?'Professor':'Colaborador';
+function destino(){const p=sessao.perfil,f=p.funcoes.map(x=>x.funcao),adm=f.includes('admin_tecnico'),dir=adm||f.includes('diretor_geral')||f.includes('diretor_pedagogico');
+if(adm&&!$('adm-prof')){for(const[id,k,t,i]of[['adm-prof','home','Painel do professor','👨‍🏫'],['adm-sec','secretaria','Secretaria','🗂️']]){const b=el('button');b.id=id;b.append(el('span',i),t);b.onclick=()=>show(k);$('dtiles').prepend(b)}}
+const cargo=adm?'Administrador do Sistema':f.includes('diretor_geral')?'Director Geral':f.includes('diretor_pedagogico')?'Subdirector Pedagógico':f.includes('secretaria')?'Secretária Pedagógica':f.includes('professor')?'Professor':'Colaborador';
 const who=document.querySelector('#home .who');who.querySelector('span').textContent=p.nome.split(' ').map(x=>x[0]).slice(0,2).join('');const d=who.querySelector('div');d.replaceChildren(el('b',p.nome),el('br'),cargo);
 show(dir?'direcao':f.includes('secretaria')?'secretaria':'home')}
 const ocupado=(form,v)=>{const b=form.querySelector('.go');b.disabled=v;b.style.opacity=v?.6:1};
-$('fl').onsubmit=async e=>{e.preventDefault();const u=$('u').value.trim().toLowerCase(),s=$('s').value,m=$('el');if(!u||!s)return m.textContent='Preencha o utilizador e a senha.';ocupado($('fl'),true);m.textContent='A entrar…';
+$('fl').onsubmit=async e=>{e.preventDefault();const u=nu($('u').value),s=$('s').value,m=$('el');if(!u||!s)return m.textContent='Preencha o utilizador e a senha.';ocupado($('fl'),true);m.textContent='A entrar…';
 try{await entrar(u,s);$('s').value='';m.textContent='';if(sessao.perfil.trocar_senha){$('a').value='';show('first')}else destino()}catch(x){m.textContent=x.message}ocupado($('fl'),false)};
 $('fc').onsubmit=async e=>{e.preventDefault();const m=$('ec'),n=$('n').value;
 const erro=!sessao?'Inicie sessão primeiro.':$('a').value!==sessao.senha?'A senha temporária não está certa.':!rules()?'A nova senha ainda não cumpre as três regras.':n!==$('c').value?'As duas senhas novas não coincidem.':'';if(erro)return m.textContent=erro;ocupado($('fc'),true);m.textContent='A guardar…';
@@ -599,6 +601,14 @@ try{await api('/functions/v1/trocar-senha',{senha:n});await entrar(sessao.user,n
 document.querySelectorAll('[data-go="login"]').forEach(b=>b.addEventListener('click',()=>{if(sessao)setTimeout(()=>location.reload(),0)}));
 for(const[id,lst]of[['dtiles',[['perfil','Meu perfil','👤']]],['stiles',[['importar','Importar notas','📷'],['minipauta','Mini-pauta','🗒️'],['perfil','Meu perfil','👤']]]])for(const[k,t,i]of lst){const b=el('button');b.append(el('span',i),t);b.onclick=()=>show(k);$(id).append(b)}
 for(const k of['sobre']){const b=el('button','Sobre nós');b.dataset.k=k;b.onclick=()=>show(k);$('pmenu').append(b)}
+const CARGOS={professor:'Professor',diretor_turma:'Director de Turma',coord_classe:'Coordenador de Classe',coord_turno:'Coordenador de Turno',secretaria:'Secretária',diretor_pedagogico:'Subdirector Pedagógico',diretor_geral:'Director Geral',admin_tecnico:'Administrador'};
+const caixa=el('div');for(const[k,v]of Object.entries(CARGOS)){const l=el('label'),c=el('input');c.type='checkbox';c.value=k;c.checked=k==='professor';l.append(c,' '+v);caixa.append(l)}
+$('cm').before(el('b','Funções'),caixa);$('cu').readOnly=true;$('cn').oninput=()=>{$('cu').value=$('cn').value.trim()?nu($('cn').value):''};
+async function vContasSB(){try{const l=await api('/rest/v1/perfis?select=nome,utilizador,trocar_senha,funcoes(funcao)&order=nome');lista('cl',l.map(c=>linha(`${c.nome} · ${c.utilizador} · ${c.funcoes.map(f=>CARGOS[f.funcao]||f.funcao).join(', ')}${c.trocar_senha?' · ainda não entrou':''}`)),'Ainda não há contas.')}catch(e){$('cm').textContent=e.message}}
+$('cc').onclick=async()=>{const nome=val('cn'),utilizador=$('cu').value,funcoes=[...caixa.querySelectorAll('input:checked')].map(c=>c.value),m=$('cm');$('cs').hidden=true;
+if(nome.split(' ').length<2)return m.textContent='Escreva o primeiro e o último nome.';if(!funcoes.length)return m.textContent='Escolha pelo menos uma função.';$('cc').disabled=true;m.textContent='A criar…';
+try{const r=await api('/functions/v1/criar-conta',{nome,utilizador,funcoes});$('cs').textContent=`Utilizador: ${r.utilizador} · Senha de uso único: ${r.senhaTemporaria} · Anote agora, não volta a aparecer.`;$('cs').hidden=false;$('cn').value=$('cu').value=m.textContent='';await vContasSB()}catch(e){m.textContent=e.message}$('cc').disabled=false};
+abrir.contas=vContasSB;
 // leitura por IA
 const nota=document.querySelector('#importar .note');nota.textContent='Escolha a turma e o tipo de nota, depois tire a foto. A IA lança em rascunho; confira antes de publicar.';
 const ia=el('button','✨ Ler fotografia com IA','go');ia.type='button';$('iv').after(ia);
