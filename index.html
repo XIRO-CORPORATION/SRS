@@ -705,7 +705,8 @@ const CARGOS={
  secretaria:'Secretaria Pedagógica',
  diretor_pedagogico:'Director Pedagógico',
  diretor_geral:'Director Geral',
- admin_tecnico:'Administrador Técnico'
+ admin_tecnico:'Administrador Técnico',
+ admin_sistema:'Administrador do Sistema'
 };
 const caixa=el('div');caixa.id='srsRoleChoices';caixa.className='srs-choice-grid';
 for(const[k,v]of Object.entries(CARGOS)){
@@ -727,8 +728,11 @@ assignBox.innerHTML=`
  <div class="note" id="srsAssignPreview">Seleccione as turmas e disciplinas para criar as atribuições.</div>`;
 $('cc').before(assignBox);
 
-$('cu').readOnly=true;
-$('cn').oninput=()=>{$('cu').value=$('cn').value.trim()?nu($('cn').value):''};
+$('cu').readOnly=false;$('cu').autocapitalize='none';let cuManual=false;
+$('cu').oninput=()=>{cuManual=!!$('cu').value.trim()};
+$('cn').oninput=()=>{if(!cuManual)$('cu').value=$('cn').value.trim()?nu($('cn').value):''};
+// senhas temporárias: só em memória, até sair da sessão
+const senhas=new Map();let jaExistem=new Set();
 
 const srsSelected=(id)=>[...document.querySelectorAll(`#${id} input:checked`)].map(x=>x.value);
 async function carregarOpcoesCriacao(){
@@ -757,14 +761,34 @@ async function carregarOpcoesCriacao(){
   $('srsAssignPreview').textContent='Não foi possível carregar turmas e disciplinas: '+e.message;
  }
 }
+async function copiar(texto,botao){try{await navigator.clipboard.writeText(texto);botao.textContent='Copiado'}catch(e){botao.textContent='Toque na senha e copie'}}
 async function vContasSB(){
  try{
-  const l=await api('/rest/v1/perfis?select=nome,utilizador,trocar_senha,funcoes(funcao)&order=nome');
-  lista('cl',l.map(c=>linha(`${c.nome} · ${c.utilizador} · ${(c.funcoes||[]).map(f=>CARGOS[f.funcao]||f.funcao).join(', ')}${c.trocar_senha?' · ainda não entrou':''}`)),'Ainda não há contas.');
+  const l=await api('/rest/v1/perfis?select=id,nome,utilizador,trocar_senha,funcoes(funcao)&order=nome');
+  jaExistem=new Set(l.map(c=>c.utilizador));
+  lista('cl',l.map(c=>{
+   const d=linha(`${c.nome} · ${c.utilizador} · ${(c.funcoes||[]).map(f=>CARGOS[f.funcao]||f.funcao).join(', ')}${c.trocar_senha?' · ainda não entrou ou tem senha temporária':''}`);
+   const s=senhas.get(c.utilizador);
+   if(s){const v=el('b','Senha temporária: '+s),k=el('button','Copiar senha','soft');v.style.cssText='display:block;user-select:all;word-break:break-all;margin-top:8px';k.type='button';k.onclick=()=>copiar(s,k);d.append(v,k)}
+   if(c.utilizador!==sessao?.user){
+    const r=el('button','Gerar nova senha','soft');r.type='button';r.style.marginRight='8px';
+    r.onclick=async()=>{
+     if(!confirm(`Gerar nova senha para ${c.nome}? A senha actual deixa de funcionar.`))return;
+     r.disabled=true;$('cm').textContent='A gerar senha…';
+     try{const x=await api('/functions/v1/srs-redefinir-senha',{perfil_id:c.id,utilizador:c.utilizador});
+      const nova=x.senhaTemporaria||x.senha_temporaria;
+      if(!nova)throw Error('O servidor respondeu sem senha. Verifique a função srs-redefinir-senha.');
+      senhas.set(c.utilizador,nova);$('cm').textContent='';await vContasSB()}
+     catch(e){$('cm').textContent=`${c.nome}: ${e.message}`;r.disabled=false}
+    };
+    d.append(r);
+   }
+   return d;
+  }),'Ainda não há contas.');
  }catch(e){$('cm').textContent=e.message}
 }
 $('cc').onclick=async()=>{
- const nome=val('cn'),m=$('cm');$('cs').hidden=true;
+ const nome=val('cn'),utilizador=$('cu').value.trim().toLowerCase(),m=$('cm');$('cs').hidden=true;
  let funcoes=[...caixa.querySelectorAll('input:checked')].map(c=>c.value);
  const papeisDocentes=['diretor_pedagogico','coord_turno','coord_classe','diretor_turma'];
  if(funcoes.some(x=>papeisDocentes.includes(x))&&!funcoes.includes('professor'))funcoes.push('professor');
@@ -774,12 +798,15 @@ $('cc').onclick=async()=>{
  const atribuicoes=turmaIds.flatMap(turma_id=>disciplinaIds.map(disciplina_id=>({turma_id,disciplina_id,ano})));
  if(nome.split(' ').filter(Boolean).length<2)return m.textContent='Escreva o primeiro e o último nome.';
  if(!funcoes.length)return m.textContent='Escolha pelo menos uma função.';
+ if(!/^[a-z0-9._-]{3,40}$/.test(utilizador))return m.textContent='O utilizador deve ter 3 a 40 letras sem acentos, números ou pontos, sem espaços.';
+ if(jaExistem.has(utilizador))return m.textContent='Esse utilizador já existe. Acrescente outro nome ou um número.';
  if(atribuicoes.length&&!funcoes.includes('professor'))funcoes.push('professor');
  if(atribuicoes.length&&!/^\d{4}\/\d{4}$/.test(ano))return m.textContent='Indique o ano lectivo no formato 2026/2027.';
  $('cc').disabled=true;m.textContent='A criar conta, funções e atribuições…';
  try{
-  const r=await api('/functions/v1/srs-criar-conta',{nome,funcoes,atribuicoes});
-  $('cs').textContent=`Conta criada: ${r.utilizador} · Funções: ${r.funcoes.map(f=>CARGOS[f]||f).join(', ')} · Atribuições: ${r.totalAtribuicoes}. Senha temporária: ${r.senhaTemporaria}. Entregue-a em privado e peça a alteração no primeiro acesso.`;
+  const r=await api('/functions/v1/srs-criar-conta',{nome,utilizador,funcoes,atribuicoes});
+  senhas.set(r.utilizador,r.senhaTemporaria);cuManual=false;
+  $('cs').textContent=`Conta criada: ${r.utilizador} · Funções: ${r.funcoes.map(f=>CARGOS[f]||f).join(', ')} · Atribuições: ${r.totalAtribuicoes}. A senha temporária está na lista abaixo. Entregue-a em privado.${r.utilizador!==utilizador?' Atenção: o servidor usou um utilizador diferente do que escreveu.':''}`;
   $('cs').hidden=false;$('cn').value=$('cu').value='';
   caixa.querySelectorAll('input').forEach(c=>c.checked=c.value==='professor');
   document.querySelectorAll('#srsClassChoices input,#srsDisciplineChoices input').forEach(c=>c.checked=false);
