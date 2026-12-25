@@ -536,10 +536,12 @@ document.body.insertBefore(s,$('nav'));s.querySelector('.back').onclick=e=>show(
 const pend=[],feitos=new Set();let linhas=[],ctx=null;
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean);
 const dist=(a,b)=>{let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let d=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,d+(a[i-1]!==b[j-1]));d=t}}return r[b.length]};
-function achar(nome,lista){const q=norm(nome);if(!q.length)return'';if(q.length===1){const u=lista.filter(a=>norm(a).includes(q[0]));return u.length===1?u[0]:''}const c=lista.map(a=>{const n=norm(a),livre=[...n];let ok=0;for(const t of q){const k=livre.findIndex(u=>u===t||(t.length>3&&dist(t,u)<2));if(k>=0){ok++;livre.splice(k,1)}}const exato=q.join(' ')===n.join(' ');return{a,p:exato?2:ok<2?0:ok/q.length+ok/n.length/10}}).sort((x,y)=>y.p-x.p);
+function achar(nome,lista){const q=norm(nome);if(!q.length)return'';if(q.length===1){const u=lista.filter(a=>norm(a).includes(q[0]));return u.length===1?u[0]:''}const c=lista.map(a=>{const n=norm(a),livre=[...n];let ok=0;for(const t of q){const k=livre.findIndex(u=>u===t||(t.length>3&&dist(t,u)<(t.length>5?3:2)));if(k>=0){ok++;livre.splice(k,1)}}const exato=q.join(' ')===n.join(' ');return{a,p:exato?2:ok<2?0:ok/Math.min(q.length,n.length)+ok/n.length/10}}).sort((x,y)=>y.p-x.p);
 return c[0]&&c[0].p>=.8&&(!c[1]||c[0].p-c[1].p>.04)?c[0].a:''}
 const valida=v=>{const t=String(v).trim().replace(',','.');return t!==''&&Number(t)>=0&&Number(t)<=20};
-function ler(l,tipo){const x=l.trim().replace(/^\d{1,3}\s*[.)\-|]?\s+(?=\D)/,''),m=x.match(/^(\D+?)[\s:;|=\-]+([\d][\d\s.,;|\/]*)$/);if(!m)return{nome:x.replace(/[\d?]+/g,'').trim(),n:[]};const v=m[2].split(/[\s;|\/]+/).filter(Boolean);return{nome:m[1].trim(),n:tipo==='mp'?v.slice(0,2):v.slice(-1)}}
+function ler(l,tipo){const mm=l.match(/^(.*?)[\s|,;:\-]*\bMAC\b\s*[:=]?\s*(\?|\d+(?:[.,]\d+)?)?/i);
+if(mm){const npt=l.match(/\bNPT\b\s*[:=]?\s*(\?|\d+(?:[.,]\d+)?)?/i),a=mm[2]||'?',b=npt?.[1]||'?';return{nome:mm[1].replace(/^\s*\d{1,3}\s*[.)\-|]?\s+/,'').trim(),n:tipo==='mp'?[a,b]:tipo==='pt'?[b]:[a]}}
+const x=l.trim().replace(/^\d{1,3}\s*[.)\-|]?\s+(?=\D)/,''),m=x.match(/^(\D+?)[\s:;|=\-]+([\d][\d\s.,;|\/]*)$/);if(!m)return{nome:x.replace(/[\d?]+/g,'').trim(),n:[]};const v=m[2].split(/[\s;|\/]+/).filter(Boolean);return{nome:m[1].trim(),n:tipo==='mp'?v.slice(0,2):v.slice(-1)}}
 const chave=c=>`${c.t} · ${c.d} · ${c.q}`;
 function lancar(c,aluno,n){const k=chave(c),p=pautas[k]||={notas:{},estado:'Em preenchimento',hist:[]};if(p.estado==='Publicada')return false;const r=p.notas[aluno]||=['',''];const v=n.map(x=>x.replace(',','.'));
 if(c.o==='ac')r[0]=(r[0]+' '+v[0]).trim();else if(c.o==='pt')r[1]=v[0];else{r[0]=v[0];r[1]=v[1]}return true}
@@ -647,7 +649,7 @@ sessao={token:t.access_token,user,senha};
 const [p]=await api(`/rest/v1/perfis?id=eq.${t.user.id}&select=nome,ativo,trocar_senha,funcoes(funcao)`);
 if(!p){sessao=null;throw Error('Conta sem perfil. Corra o ficheiro 03_gestores.sql.')}
 if(!p.ativo){sessao=null;throw Error('Conta suspensa.')}
-sessao.perfil=p;if(!p.trocar_senha)await carregarAlunos()}
+sessao.perfil=p;if(!p.trocar_senha){p.id=t.user.id;await carregarAlunos();await iniciarDados()}}
 function criarAtalhosAdmin(){
   const f=sessao?.perfil?.funcoes?.map(x=>x.funcao)||[];
   const mapa=[
@@ -693,7 +695,7 @@ $('fc').onsubmit=async e=>{e.preventDefault();const m=$('ec'),n=$('n').value;
 const erro=!sessao?'Inicie sessão primeiro.':$('a').value!==sessao.senha?'A senha temporária não está certa.':!rules()?'A nova senha ainda não cumpre as três regras.':n!==$('c').value?'As duas senhas novas não coincidem.':'';if(erro)return m.textContent=erro;ocupado($('fc'),true);m.textContent='A guardar…';
 try{await api('/functions/v1/srs-alterar-senha',{novaSenha:n});await entrar(sessao.user,n);$('fc').reset();rules();m.textContent='';destino()}catch(x){m.textContent=x.message}ocupado($('fc'),false)};
 document.querySelectorAll('[data-cturma]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.cturma)));
-document.querySelectorAll('[data-go="login"]').forEach(b=>b.addEventListener('click',()=>{if(sessao)setTimeout(()=>location.reload(),0)}));
+document.querySelectorAll('[data-go="login"]').forEach(b=>b.addEventListener('click',async()=>{if(!sessao)return;const ok=await guardarTudo();if(ok||confirm('Há dados por guardar. Sair mesmo assim e perdê-los?')){carregado=false;location.reload()}}));
 for(const[id,lst]of[['dtiles',[['perfil','Meu perfil','👤']]],['stiles',[['importar','Importar notas','📷'],['minipauta','Mini-pauta','🗒️'],['perfil','Meu perfil','👤']]]])for(const[k,t,i]of lst){const b=el('button');b.append(el('span',i),t);b.onclick=()=>show(k);$(id).append(b)}
 for(const k of['sobre']){const b=el('button','Sobre nós');b.dataset.k=k;b.onclick=()=>show(k);$('pmenu').append(b)}
 
@@ -873,15 +875,42 @@ $('ac').onclick=async()=>{
  $('ac').disabled=false;
 };
 
+// ---- gravação no Supabase ----
+let carregado=false,aGravar=null;const gravado=new Map(),alheios=new Set();
+const selo=el('div');selo.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:72px;z-index:30;padding:5px 12px;border-radius:20px;font-size:.8rem;background:#141414;color:#fff;pointer-events:none;max-width:90%';selo.hidden=true;document.body.append(selo);
+const estado=(t,ms)=>{selo.textContent=t;selo.hidden=false;clearTimeout(selo.t);if(ms)selo.t=setTimeout(()=>selo.hidden=true,ms)};
+async function bd(caminho,corpo,outra){const r=await fetch(URL_SB+'/rest/v1/srs_dados'+caminho,{method:corpo?'POST':'GET',headers:{apikey:KEY,Authorization:'Bearer '+sessao.token,'Content-Type':'application/json',...(corpo&&{Prefer:'resolution=merge-duplicates,return=minimal'})},body:corpo&&JSON.stringify(corpo)});
+if(r.status===401&&!outra){const t=await api('/auth/v1/token?grant_type=password',{email:sessao.user+'@srs.local',password:sessao.senha});sessao.token=t.access_token;return bd(caminho,corpo,true)}
+if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(r.status===404?'Falta correr o 06_guardar.sql no Supabase.':d.message||'Erro '+r.status)}return corpo?null:r.json()}
+function locais(){const l=[];for(const[k,p]of Object.entries(pautas)){if(alheios.has('pauta|'+k))continue;const faltas={};for(const a in p.notas){if(tf[k+a])faltas[a]=tf[k+a]}l.push(['pauta',k,p.estado==='Publicada',{notas:p.notas,estado:p.estado,hist:p.hist,faltas}])}
+for(const[tipo,lst,pub]of[['comunicado',avisos,true],['prazo',prazos,true],['falta',ocor,false]])for(const x of lst){x.id||=crypto.randomUUID();if(alheios.has(tipo+'|'+x.id))continue;const{lido,id,...v}=x;l.push([tipo,x.id,pub,v])}return l}
+async function carregar(primeira){const linhas=await bd('?select=tipo,chave,dono,publico,valor&order=atualizado.asc&limit=1000');const eu=sessao.perfil.id;
+for(const r of linhas){const minha=r.dono===eu,id=r.tipo+'|'+r.chave;
+if(minha&&!primeira)continue;if(minha)alheios.delete(id);
+if(r.tipo==='pauta'){const temMinha=linhas.some(x=>x.dono===eu&&x.tipo==='pauta'&&x.chave===r.chave);if(!minha&&(temMinha||(pautas[r.chave]&&!alheios.has(id))))continue;
+ const v=r.valor;pautas[r.chave]={notas:v.notas,estado:v.estado,hist:(v.hist||[]).map(h=>({...h,data:new Date(h.data)}))};for(const a in v.faltas||{})tf[r.chave+a]=v.faltas[a]}
+else{const lst={comunicado:avisos,prazo:prazos,falta:ocor}[r.tipo];const i=lst.findIndex(x=>x.id===r.chave),novo={...r.valor,id:r.chave,lido:lst[i]?.lido};i<0?lst.unshift(novo):lst[i]=novo}
+if(minha)gravado.set(id,JSON.stringify([r.publico,r.valor]));else alheios.add(id)}
+prazos.sort((a,b)=>a.d-b.d)}
+function guardarTudo(){if(!carregado||!sessao)return Promise.resolve(true);if(aGravar)return aGravar;
+const mud=locais().filter(([t,k,p,v])=>gravado.get(t+'|'+k)!==JSON.stringify([p,v]));if(!mud.length)return Promise.resolve(true);
+estado('A guardar…');return aGravar=(async()=>{try{for(const[tipo,chave,publico,valor]of mud){await bd('?on_conflict=tipo,chave,dono',{tipo,chave,dono:sessao.perfil.id,publico,valor,atualizado:new Date().toISOString()});gravado.set(tipo+'|'+chave,JSON.stringify([publico,valor]))}estado('✓ Guardado',1500);return true}
+catch(e){estado('⚠ NÃO guardado: '+e.message);return false}finally{aGravar=null}})()}
+setInterval(guardarTudo,2000);document.addEventListener('visibilitychange',()=>document.hidden&&guardarTudo());
+addEventListener('beforeunload',e=>{if(carregado&&locais().some(([t,k,p,v])=>gravado.get(t+'|'+k)!==JSON.stringify([p,v])))e.preventDefault()});
+async function iniciarDados(){try{await carregar(true);carregado=true}catch(e){estado('⚠ '+e.message)}}
+const antesShow=show;show=i=>{antesShow(i);if(carregado&&sessao&&['geral','conselho','comunicados','prazos','avisos','home','documentos','minipauta'].includes(i))carregar(false).then(()=>{if(!$(i)?.hidden&&i!=='minipauta')abrir[i]?.()}).catch(e=>estado('⚠ '+e.message,4000))};
+abrir.avisos=()=>{const m=document.querySelector('#avisos main');m.replaceChildren(...(avisos.length?avisos.map(a=>linha(`${a.t}: ${a.m} (${a.d})`)):[el('p','Não há notificações.')]))};
 // leitura por IA
 const nota=document.querySelector('#importar .note');nota.textContent='Escolha a turma e o tipo de nota, depois tire a foto. A IA lança em rascunho; confira antes de publicar.';
 const ia=el('button','✨ Ler fotografia com IA','go');ia.type='button';$('iv').after(ia);
-const cx=el('textarea');cx.rows=2;cx.placeholder='Há erros? Diga quais. Ex.: a nota do Wilson é 14';const rl=el('button','Pedir à IA para corrigir','item');rl.type='button';$('ir').after(cx,rl);let ultimas=[];
-const lerFoto=async corrigir=>{const m=$('ie'),f=$('if').files[0];if(!f)return m.textContent='Escolha primeiro a fotografia.';ia.disabled=true;m.textContent='A ler a fotografia…';
+const cx=el('textarea');cx.rows=2;cx.placeholder='Há erros? Diga quais. Ex.: a nota do Wilson é 14';const rl=el('button','Pedir à IA para corrigir','item');rl.type='button';$('ir').after(cx,rl);cx.hidden=rl.hidden=true;$('io').value='mp';let ultimas=[];
+const lerFoto=async corrigir=>{const m=$('ie'),f=$('if').files[0];if(!f)return m.textContent='Escolha primeiro a fotografia.';if(!(alunos[$('it').value]||[]).length)return m.textContent='Não há alunos carregados nesta turma. Confirme a turma e se a sua conta tem atribuição nela.';
+ia.disabled=rl.disabled=true;let seg=0;m.textContent='A ler a fotografia…';const relogio=setInterval(()=>{m.textContent=`A ler a fotografia… ${++seg} s`},1000);
 try{const img=await createImageBitmap(f),k=Math.min(1,1800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-const r=await api('/functions/v1/smooth-endpoint',{imagem:c.toDataURL('image/jpeg',.85).split(',')[1],tipo:$('io').value,...(corrigir&&{correcao:cx.value.slice(0,500),anterior:ultimas})});
+let limite;const r=await Promise.race([new Promise((_,f)=>limite=setTimeout(()=>f(Error('A leitura demorou mais de 90 segundos. Veja os Logs da função smooth-endpoint.')),90000)),api('/functions/v1/smooth-endpoint',{imagem:c.toDataURL('image/jpeg',.85).split(',')[1],tipo:$('io').value,...(corrigir&&{correcao:cx.value.slice(0,500),anterior:ultimas})})]);clearTimeout(limite);clearInterval(relogio);
 if(!r.linhas?.length)throw Error('Não encontrei notas. Tire a foto mais perto e com boa luz.');
-ultimas=r.linhas;m.textContent='';window.srsAuto(r.linhas.map(l=>l.replace(/\|/g,' ').trim()),corrigir);if(corrigir)cx.value=''}catch(x){m.textContent=x.message}ia.disabled=false};
+ultimas=r.linhas;m.textContent='';window.srsAuto(r.linhas.map(l=>l.replace(/\|/g,' ').trim()),corrigir);if(corrigir)cx.value=''}catch(x){clearInterval(relogio);m.textContent='Erro: '+x.message}ia.disabled=rl.disabled=false;cx.hidden=rl.hidden=!ultimas.length};
 ia.onclick=()=>lerFoto(false);rl.onclick=()=>{if(!cx.value.trim())return $('ie').textContent='Escreva o que está errado.';lerFoto(true)};$('if').addEventListener('change',()=>lerFoto(false));
 })();
 </script>
