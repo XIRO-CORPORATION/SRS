@@ -885,14 +885,14 @@ if(r.status===401&&!outra){const t=await api('/auth/v1/token?grant_type=password
 if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(r.status===404?'Falta correr o 06_guardar.sql no Supabase.':d.message||'Erro '+r.status)}return corpo?null:r.json()}
 function locais(){const l=[];for(const[k,p]of Object.entries(pautas)){if(alheios.has('pauta|'+k))continue;const faltas={};for(const a in p.notas){if(tf[k+a])faltas[a]=tf[k+a]}l.push(['pauta',k,p.estado==='Publicada',{notas:p.notas,estado:p.estado,hist:p.hist,faltas}])}
 for(const[tipo,lst,pub]of[['comunicado',avisos,true],['prazo',prazos,true],['falta',ocor,false]])for(const x of lst){x.id||=crypto.randomUUID();if(alheios.has(tipo+'|'+x.id))continue;const{lido,id,...v}=x;l.push([tipo,x.id,pub,v])}for(const[t,v]of Object.entries(sexoMeu))l.push(['sexo',t,true,v]);return l}
-async function carregar(primeira){const linhas=await bd('?select=tipo,chave,dono,publico,valor&order=atualizado.asc&limit=1000');const eu=sessao.perfil.id;
+async function carregar(primeira){const linhas=(await bd('?select=tipo,chave,dono,publico,valor&tipo=not.in.(visto,comentario,perfil,post)&order=atualizado.desc&limit=1000')).reverse();if(!primeira)for(let j=avisos.length-1;j>=0;j--){const x=avisos[j];if(alheios.has('comunicado|'+x.id)&&!linhas.some(r=>r.tipo==='comunicado'&&r.chave===x.id))avisos.splice(j,1)}const eu=sessao.perfil.id;
 for(const r of linhas){const minha=r.dono===eu,id=r.tipo+'|'+r.chave;
 if(minha&&!primeira)continue;if(minha)alheios.delete(id);
 if(r.tipo==='mensagem'){if(!caixaMsg.some(x=>x.id===r.chave))caixaMsg.push({...r.valor,id:r.chave});continue}
 if(r.tipo==='sexo'){Object.assign(sexo[r.chave]||={},r.valor);if(minha){sexoMeu[r.chave]={...r.valor};gravado.set(id,JSON.stringify([r.publico,r.valor]))}continue}
 if(r.tipo==='pauta'){const temMinha=linhas.some(x=>x.dono===eu&&x.tipo==='pauta'&&x.chave===r.chave);if(!minha&&(temMinha||(pautas[r.chave]&&!alheios.has(id))))continue;
  const v=r.valor;pautas[r.chave]={notas:v.notas,estado:v.estado,hist:(v.hist||[]).map(h=>({...h,data:new Date(h.data)}))};for(const a in v.faltas||{})tf[r.chave+a]=v.faltas[a]}
-else{const lst={comunicado:avisos,prazo:prazos,falta:ocor}[r.tipo];const i=lst.findIndex(x=>x.id===r.chave),novo={...r.valor,id:r.chave,lido:lst[i]?.lido};i<0?lst.unshift(novo):lst[i]=novo}
+else{const lst={comunicado:avisos,prazo:prazos,falta:ocor}[r.tipo];const i=lst.findIndex(x=>x.id===r.chave),novo={...r.valor,id:r.chave,lido:lst[i]?.lido,...(!minha&&{autor:r.dono})};i<0?lst.unshift(novo):lst[i]=novo}
 if(minha)gravado.set(id,JSON.stringify([r.publico,r.valor]));else alheios.add(id)}
 prazos.sort((a,b)=>a.d-b.d)}
 function guardarTudo(){if(!carregado||!sessao)return Promise.resolve(true);if(aGravar)return aGravar;
@@ -974,6 +974,46 @@ const sem=lst.filter(x=>!x.s).length;$('rsg').replaceChildren(...(sem?[el('p',`�
 $('rsf').hidden=tu!=='Todas as turmas';$('rsx').replaceChildren(...(tu==='Todas as turmas'?[]:(alunos[tu]||[]).map(a=>{const d=linha(a);for(const s of['M','F']){const b=el('button',s,'soft');b.type='button';b.style.marginRight='8px';if(sexo[tu]?.[a]===s){b.style.background='#141414';b.style.color='#fff'}b.onclick=()=>{(sexo[tu]||={})[a]=s;(sexoMeu[tu]||={})[a]=s;const y=scrollY;vEst();scrollTo(0,y)};d.append(b)}return d})))}
 $('rst').onchange=$('rsd').onchange=vEst;abrir.resumo=vEst;
 $('rsp').onclick=async()=>{const pg=el('div'),c=el('div',null,'dcab');c.append(el('div','COMPLEXO ESCOLAR PRIVADO REALEZA DO SABER'),el('h3',`ESTATÍSTICA · ${val('rsd')} · ${$('rst').value}`));pg.append(c,$('rsg').querySelector('table').cloneNode(true));await baixarPDF([pg],false,'Estatistica.pdf')};
+// ---- perfil, publicações, comentários e visualizações ----
+S.cturma='Director de Turma';
+let soc=[],perfis={},verDe=null;
+const SOCIAIS='visto,comentario,post';
+async function lerSocial(){const[a,b,c]=await Promise.all([bd(`?select=tipo,chave,dono,valor&tipo=in.(${SOCIAIS})&order=atualizado.desc&limit=1000`),bd('?select=chave,dono,valor&tipo=eq.perfil'),api('/rest/v1/rpc/srs_contactos',{})]);
+soc=a.reverse();perfis={};b.forEach(r=>{if(r.chave===r.dono)perfis[r.dono]=r.valor});contactos=c}
+const gravarSoc=(tipo,chave,valor)=>bd('?on_conflict=tipo,chave,dono',{tipo,chave,dono:sessao.perfil.id,publico:true,valor,atualizado:new Date().toISOString()});
+async function apagar(tipo,chave){const r=await fetch(`${URL_SB}/rest/v1/srs_dados?tipo=eq.${tipo}&chave=eq.${encodeURIComponent(chave)}&dono=eq.${sessao.perfil.id}`,{method:'DELETE',headers:{apikey:KEY,Authorization:'Bearer '+sessao.token,Prefer:'return=representation'}});if(!r.ok||!(await r.json()).length)throw Error('Não foi possível apagar. Correu o 09_social.sql?')}
+function cara(id,nome,tam=38){const f=perfis[id]?.foto;if(f&&f.startsWith('data:image/')){const i=el('img',null,'cara');i.src=f;i.alt=nome;i.style.width=i.style.height=tam+'px';return i}const s=el('span',(nome||'?').split(' ').map(x=>x[0]).slice(0,2).join(''),'cara');s.style.width=s.style.height=tam+'px';return s}
+function quem(id,nome,extra){const b=el('button',null,'autor');b.type='button';const t=el('div');t.append(el('b',nome),el('small',extra||''));b.append(cara(id,nome),t);b.onclick=()=>{verDe=id;show('perfil')};return b}
+const acao=(t,fn)=>{const b=el('button',t,'soft');b.type='button';b.onclick=async()=>{b.disabled=true;try{await fn()}catch(e){estado('⚠ '+e.message,5000)}b.disabled=false};return b};
+function desenharCom(){const eu=sessao.perfil.id;const escrevendo=document.activeElement?.closest?.('#vl');if(escrevendo)return;
+const nos=avisos.map(a=>{const meu=!alheios.has('comunicado|'+a.id),autor=meu?eu:a.autor,d=el('div',null,'card post');
+d.append(quem(autor,(meu?sessao.perfil.nome:perfis[autor]?.nome||contactos.find(c=>c.id===autor)?.nome||'Direcção'),a.d),el('b',a.t),el('p',a.m));
+if(meu){const n=new Set(soc.filter(r=>r.tipo==='visto'&&r.chave===a.id&&r.dono!==eu).map(r=>r.dono));const total=contactos.length;const l=el('div',`👁 Visto por ${n.size} de ${total} pessoa(s)`,'vistos');l.title=contactos.filter(c=>n.has(c.id)).map(c=>c.nome).join(', ');d.append(l);if(n.size)d.append(el('small','Já viram: '+l.title));
+d.append(acao('Apagar comunicado',async()=>{if(!confirm('Apagar este comunicado para todos?'))return;await apagar('comunicado',a.id);avisos.splice(avisos.indexOf(a),1);gravado.delete('comunicado|'+a.id);desenharCom()}))}
+for(const r of soc.filter(r=>r.tipo==='comentario'&&r.valor.c===a.id)){const c=el('div',null,'coment');c.append(quem(r.dono,perfis[r.dono]?.nome||r.valor.nome),el('div',r.valor.t));if(r.dono===eu)c.append(acao('Apagar',async()=>{await apagar('comentario',r.chave);soc.splice(soc.indexOf(r),1);desenharCom()}));d.append(c)}
+const i=el('input');i.placeholder='Escreva um comentário';i.maxLength=500;i.setAttribute('aria-label','Comentário');d.append(i,acao('Comentar',async()=>{const t=i.value.trim();if(!t)return;await gravarSoc('comentario',crypto.randomUUID(),{c:a.id,t,nome:sessao.perfil.nome});await lerSocial();i.value='';i.blur();desenharCom()}));return d});
+lista('vl',nos,'Ainda não há comunicados.')}
+async function abrirCom(){desenharCom();try{await guardarTudo();await carregar(false);await lerSocial();const eu=sessao.perfil.id;
+for(const a of avisos)if(alheios.has('comunicado|'+a.id)&&!soc.some(r=>r.tipo==='visto'&&r.chave===a.id&&r.dono===eu))await gravarSoc('visto',a.id,{n:sessao.perfil.nome});
+desenharCom();lerCom()}catch(e){estado('⚠ '+e.message,5000)}}
+vAv=desenharCom;abrir.comunicados=abrirCom;
+// página de perfil
+const pm=document.querySelector('#perfil main');pm.querySelectorAll(':scope>p').forEach(x=>x.remove());const pg=el('div');pm.prepend(pg);
+const reduzir=async f=>{const i=await createImageBitmap(f),m=Math.min(i.width,i.height),c=el('canvas');c.width=c.height=240;c.getContext('2d').drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,240,240);return c.toDataURL('image/jpeg',.8)};
+function desenharPerfil(){const eu=sessao.perfil.id,id=verDe||eu,meu=id===eu,p=perfis[id]||{},nome=meu?sessao.perfil.nome:(contactos.find(c=>c.id===id)?.nome||p.nome||'Colega');
+const topo=el('div',null,'card capaP');topo.append(cara(id,nome,110),el('h3',nome),el('small',p.cargo||''),el('p',p.frase?`“${p.frase}”`:''));pg.replaceChildren(topo);
+if(meu){const f=el('input');f.type='file';f.accept='image/*';f.id='pfoto';const l=el('label','A minha foto');l.htmlFor='pfoto';const fr=el('input');fr.value=p.frase||'';fr.maxLength=160;fr.placeholder='A minha frase';fr.setAttribute('aria-label','A minha frase');
+const salvar=async foto=>{const f2=sessao.perfil.funcoes.map(x=>CARGOS[x.funcao]||x.funcao).join(', ');await gravarSoc('perfil',eu,{nome:sessao.perfil.nome,cargo:f2,frase:fr.value.trim(),foto:foto||p.foto||''});await lerSocial();desenharPerfil();estado('✓ Perfil guardado',1500)};
+f.onchange=async()=>{if(!f.files[0])return;try{await salvar(await reduzir(f.files[0]))}catch(e){estado('⚠ '+e.message,5000)}};
+const tx=el('textarea');tx.rows=3;tx.maxLength=1000;tx.placeholder='Partilhe algo com os colegas';tx.setAttribute('aria-label','Nova publicação');
+topo.append(l,f,fr,acao('Guardar frase',()=>salvar()));pg.append(tx,acao('Publicar',async()=>{const t=tx.value.trim();if(!t)return;await gravarSoc('post',crypto.randomUUID(),{t,nome:sessao.perfil.nome,d:new Date().toLocaleDateString('pt-PT')});await lerSocial();desenharPerfil()}))}
+else pg.append(acao('Voltar ao meu perfil',async()=>{verDe=null;desenharPerfil()}));
+const posts=soc.filter(r=>r.tipo==='post'&&r.dono===id).reverse();pg.append(el('h3','Publicações'),...(posts.length?posts.map(r=>{const d=el('div',null,'card post');d.append(quem(id,nome,r.valor.d),el('p',r.valor.t));if(meu)d.append(acao('Apagar publicação',async()=>{await apagar('post',r.chave);soc.splice(soc.indexOf(r),1);desenharPerfil()}));return d}):[el('p','Ainda não há publicações.')]));
+pg.append(el('h3','Colegas'),...contactos.filter(c=>c.id!==id).map(c=>quem(c.id,c.nome,perfis[c.id]?.cargo)))}
+function fotoInicio(){const s=document.querySelector('#home .who>span, #home .who>img');if(s&&perfis[sessao.perfil.id]?.foto)s.replaceWith(cara(sessao.perfil.id,sessao.perfil.nome,56))}
+abrir.perfil=async()=>{try{await lerSocial();desenharPerfil();fotoInicio()}catch(e){estado('⚠ '+e.message,5000)}};
+const antes3=show;show=i=>{if(i!=='perfil')verDe=null;antes3(i);if(!sessao?.perfil||!carregado)return;if(i==='home')lerSocial().then(fotoInicio).catch(()=>{})};
+document.querySelector('#home .who').addEventListener('click',()=>verDe=null);
 // leitura por IA
 const nota=document.querySelector('#importar .note');nota.textContent='Escolha a turma e o tipo de nota, depois tire a foto. A IA lança em rascunho; confira antes de publicar.';
 const ia=el('button','✨ Ler fotografia com IA','go');ia.type='button';$('iv').after(ia);
@@ -1020,4 +1060,6 @@ const vMiniAtualizar=()=>abrir.minipauta();q.onchange=()=>{certo='';msg.textCont
 })();
 </script>
 <style>.num{position:absolute;top:2px;right:18%;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#C4121A;color:#fff;font:700 11px/19px Arial;font-style:normal;text-align:center}#nav #mais .num{top:-4px;right:-4px;border:1px solid #fff}.pg .assin.topo{justify-content:flex-end;margin:0 0 4px;padding:0}.pg .assin{justify-content:space-between}.pg .assin>div{flex:0 0 30%}</style>
+<style>.cara{border-radius:50%;object-fit:cover;background:#FFD91A;color:#141414;display:inline-grid;place-items:center;font-weight:700;flex:none;border:2px solid #141414}.autor{display:flex;gap:10px;align-items:center;background:none;border:0;padding:6px 0;text-align:left;width:100%}.autor small{display:block;color:#666}.card.post{padding:10px 14px 14px}.coment{border-top:1px solid #ddd;padding:6px 0 6px 12px}.vistos{font-weight:700;margin:8px 0}.capaP{text-align:center;padding:18px 14px}.capaP .cara{margin:auto;border:4px solid #C4121A}.post input{margin-top:10px}.post .soft{margin-top:8px}</style>
+<style>#srs-admin-switcher:has(>button:only-child){display:none!important}#nav #mais{position:fixed!important;left:12px!important;top:calc(env(safe-area-inset-top,0px) + 14px)!important;bottom:auto!important;width:44px;height:44px;border-radius:50%!important}</style>
 </body></html>
