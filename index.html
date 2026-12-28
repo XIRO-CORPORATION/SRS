@@ -361,7 +361,7 @@ const grava=j=>v=>{n[j]=v;const np=pautas[k]||={notas:{},estado:'Em preenchiment
 const m=campo(n[0],'MAC',grava(0)),pr=campo(n[1],'NPT',grava(1));m.inputMode='text';
 const mostra=()=>{let c=null;if(n[0].trim()||n[1].trim())try{c=calcular(...n)}catch(e){}m.value=c?c.mac:n[0];pr.value=c&&c.ppTag?c.pp:n[1];m.className=c?.macTag?'aj':'';pr.className=c?.ppTag?'aj':''};
 for(const[x,j]of[[m,0],[pr,1]]){x.onfocus=()=>{x.value=n[j];x.className=''};x.onblur=mostra}
-for(const c of[m,pr,mt,campo(tf[fk]||'','Faltas',v=>tf[fk]=v)])r.insertCell().append(c);ver();mostra()})});
+for(const c of[m,pr,mt,Object.assign(campo(window.totalTF?.(t,q,a)??'','Faltas',()=>{}),{disabled:true})])r.insertCell().append(c);ver();mostra()})});
 $('mpg').replaceChildren(w)}
 $('mpt').onchange=$('mpd').onchange=vMini;
 function vRes(){const q=$('rsq').value,d=$('rsd').value.trim()||'Física';let T=[0,0];const rows=TURMAS.map(t=>{const p=pautas[`${t} · ${d} · ${q}`];let ap=0,n=0;(alunos[t]||[]).forEach(a=>{const v=p?.notas[a];if(v&&(v[0].trim()||v[1].trim()))try{const m=calcular(...v).mt;n++;if(m>=10)ap++}catch(e){}});T[0]+=n;T[1]+=ap;return[t,(alunos[t]||[]).length,n,ap,n-ap,n?(ap*100/n).toFixed(1).replace('.',',')+'%':'']});
@@ -453,7 +453,7 @@ $('sg').onclick=async()=>{const nome=val('sn'),cargo=$('sc').value,pin=$('sp').v
 try{const sal=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),dados=await crypto.subtle.encrypt({name:'AES-GCM',iv},await chavePin(pin,sal),enc.encode(cv.toDataURL()));guard.push({nome,cargo,sal:b64(sal),iv:b64(iv),dados:b64(dados)});gravar();srsLog('Assinatura registada',nome,cargo);$('sn').value=$('sp').value='';m.textContent='';limpar();vAss()}catch(e){m.textContent='Este visualizador não permite cifrar. Abra o ficheiro no Chrome.'}};
 const autor={};let atualDoc='';
 const Q=['1.º trimestre','2.º trimestre','3.º trimestre'];
-const nota=(t,d,q,a)=>{const p=pautas[`${t} · ${d} · ${q}`],n=p?.notas[a];if(!p||p.estado!=='Publicada'||!n)return null;return{...calcular(...n),tf:tf[`${t} · ${d} · ${q}`+a]||''}};
+const nota=(t,d,q,a)=>{const p=pautas[`${t} · ${d} · ${q}`],n=p?.notas[a];if(!p||p.estado!=='Publicada'||!n)return null;return{...calcular(...n),tf:window.totalTF?.(t,q,a)??''}};
 function cabecalho(titulo){const c=el('div',null,'dcab'),src=document.querySelector('.cab img')?.src;if(src){const i=el('img');i.src=src;i.alt='Emblema da escola';c.append(i)}['REPÚBLICA DE ANGOLA','MINISTÉRIO DA EDUCAÇÃO','GOVERNO PROVINCIAL DE LUANDA','ADMINISTRAÇÃO MUNICIPAL DO KILAMBA','DIRECÇÃO MUNICIPAL DA EDUCAÇÃO','COMPLEXO ESCOLAR PRIVADO REALEZA DO SABER'].forEach(x=>c.append(el('div',x)));c.append(el('h3',titulo));return c}
 const hash=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
 let vez=0;
@@ -648,7 +648,7 @@ function permitido(i){
 const mostrar=show;show=i=>mostrar(permitido(i));
 const nu=s=>{const w=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().split(/\s+/);return w.length>1?w[0]+'.'+w[w.length-1]:w[0]};
 async function entrar(user,senha){sessao=null;let t;try{t=await api('/auth/v1/token?grant_type=password',{email:user+'@srs.local',password:senha})}catch(e){if(e.codigo==='invalid_credentials')throw Error('Utilizador ou senha errados.');throw e}
-sessao={token:t.access_token,user,senha};
+sessao={token:t.access_token,refresh:t.refresh_token,user,senha};
 const [p]=await api(`/rest/v1/perfis?id=eq.${t.user.id}&select=nome,ativo,trocar_senha,funcoes(funcao)`);
 if(!p){sessao=null;throw Error('Conta sem perfil. Corra o ficheiro 03_gestores.sql.')}
 if(!p.ativo){sessao=null;throw Error('Conta suspensa.')}
@@ -698,7 +698,7 @@ $('fc').onsubmit=async e=>{e.preventDefault();const m=$('ec'),n=$('n').value;
 const erro=!sessao?'Inicie sessão primeiro.':$('a').value!==sessao.senha?'A senha temporária não está certa.':!rules()?'A nova senha ainda não cumpre as três regras.':n!==$('c').value?'As duas senhas novas não coincidem.':'';if(erro)return m.textContent=erro;ocupado($('fc'),true);m.textContent='A guardar…';
 try{await api('/functions/v1/srs-alterar-senha',{novaSenha:n});await entrar(sessao.user,n);$('fc').reset();rules();m.textContent='';destino()}catch(x){m.textContent=x.message}ocupado($('fc'),false)};
 document.querySelectorAll('[data-cturma]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.cturma)));
-document.querySelectorAll('[data-go="login"]').forEach(b=>b.addEventListener('click',async()=>{if(!sessao)return;const ok=await guardarTudo();if(ok||confirm('Há dados por guardar. Sair mesmo assim e perdê-los?')){carregado=false;location.reload()}}));
+document.querySelectorAll('[data-go="login"]').forEach(b=>b.addEventListener('click',async()=>{if(!sessao)return;const ok=await guardarTudo();if(ok||confirm('Há dados por guardar. Sair mesmo assim e perdê-los?')){carregado=false;sessao.refresh=null;try{sessionStorage.removeItem('srs-sessao')}catch(e){}location.reload()}}));
 for(const[id,lst]of[['dtiles',[['perfil','Meu perfil','👤']]],['stiles',[['importar','Importar notas','📷'],['minipauta','Mini-pauta','🗒️'],['perfil','Meu perfil','👤']]]])for(const[k,t,i]of lst){const b=el('button');b.append(el('span',i),t);b.onclick=()=>show(k);$(id).append(b)}
 for(const k of['sobre']){const b=el('button','Sobre nós');b.dataset.k=k;b.onclick=()=>show(k);$('pmenu').append(b)}
 
@@ -887,7 +887,7 @@ if(r.status===401&&!outra){const t=await api('/auth/v1/token?grant_type=password
 if(!r.ok){const d=await r.json().catch(()=>({}));throw Error(r.status===404?'Falta correr o 06_guardar.sql no Supabase.':d.message||'Erro '+r.status)}return corpo?null:r.json()}
 function locais(){const l=[];for(const[k,p]of Object.entries(pautas)){if(alheios.has('pauta|'+k))continue;const faltas={};for(const a in p.notas){if(tf[k+a])faltas[a]=tf[k+a]}l.push(['pauta',k,p.estado==='Publicada',{notas:p.notas,estado:p.estado,hist:p.hist,faltas}])}
 for(const[tipo,lst,pub]of[['comunicado',avisos,true],['prazo',prazos,true],['falta',ocor,false]])for(const x of lst){x.id||=crypto.randomUUID();if(alheios.has(tipo+'|'+x.id))continue;const{lido,id,...v}=x;l.push([tipo,x.id,pub,v])}for(const[t,v]of Object.entries(sexoMeu))l.push(['sexo',t,true,v]);return l}
-async function carregar(primeira){const linhas=(await bd('?select=tipo,chave,dono,publico,valor&tipo=not.in.(visto,comentario,perfil,post)&order=atualizado.desc&limit=1000')).reverse();if(!primeira)for(let j=avisos.length-1;j>=0;j--){const x=avisos[j];if(alheios.has('comunicado|'+x.id)&&!linhas.some(r=>r.tipo==='comunicado'&&r.chave===x.id))avisos.splice(j,1)}const eu=sessao.perfil.id;
+async function carregar(primeira){const linhas=(await bd('?select=tipo,chave,dono,publico,valor&tipo=not.in.(visto,comentario,perfil,post,assiduidade,tf)&order=atualizado.desc&limit=1000')).reverse();if(!primeira)for(let j=avisos.length-1;j>=0;j--){const x=avisos[j];if(alheios.has('comunicado|'+x.id)&&!linhas.some(r=>r.tipo==='comunicado'&&r.chave===x.id))avisos.splice(j,1)}const eu=sessao.perfil.id;
 for(const r of linhas){const minha=r.dono===eu,id=r.tipo+'|'+r.chave;
 if(minha&&!primeira)continue;if(minha)alheios.delete(id);
 if(r.tipo==='mensagem'){if(!caixaMsg.some(x=>x.id===r.chave))caixaMsg.push({...r.valor,id:r.chave});continue}
@@ -1016,6 +1016,94 @@ function fotoInicio(){const s=document.querySelector('#home .who>span, #home .wh
 abrir.perfil=async()=>{try{await lerSocial();desenharPerfil();fotoInicio()}catch(e){estado('⚠ '+e.message,5000)}};
 const antes3=show;show=i=>{if(i!=='perfil')verDe=null;antes3(i);if(!sessao?.perfil||!carregado)return;if(i==='home')lerSocial().then(fotoInicio).catch(()=>{})};
 document.querySelector('#home .who').addEventListener('click',()=>verDe=null);
+// ---- faltas (livro de ponto) e boletim oficial ----
+const TQ=['1.º trimestre','2.º trimestre','3.º trimestre'];
+const DISC=['Língua Portuguesa','Língua Inglesa','Matemática','Biologia','Física','Química','Geografia','História','Educação Física','Educação Moral e Cívica','Educação Visual e Plástica','Educação Laboral','Empreendedorismo'];
+let ass={},totais={};
+const podeTurma=()=>!!sessao?.perfil?.funcoes.some(f=>['diretor_turma','coord_classe','diretor_geral','diretor_pedagogico','admin_sistema','admin_tecnico'].includes(f.funcao));
+window.totalTF=(t,q,a)=>totais[t+'|'+q]?.[a]??'';
+async function lerFaltas(){const l=await bd('?select=tipo,chave,valor&tipo=in.(assiduidade,tf)&order=atualizado.desc&limit=3000');ass={};totais={};for(const r of l){if(r.tipo==='tf')totais[r.chave]??=r.valor;else ass[r.chave]??=r.valor}}
+const grava=(tipo,chave,valor,publico=false)=>bd('?on_conflict=tipo,chave,dono',{tipo,chave,dono:sessao.perfil.id,publico,valor,atualizado:new Date().toISOString()});
+const meta=t=>ass[t+'|#']||{ordem:[],certa:false,aluno:{}};
+const ordem=t=>{const m=meta(t),todos=alunos[t]||[];return[...m.ordem,...todos.filter(a=>!m.ordem.includes(a)).sort((a,b)=>a.localeCompare(b,'pt'))]};
+const registos=(t,q)=>Object.entries(ass).filter(([k,v])=>k.startsWith(t+'|')&&!k.endsWith('|#')&&v.q===q).map(x=>x[1]);
+function somar(t,q,mes){const o=ordem(t),r={};for(const x of registos(t,q)){if(mes&&x.data.slice(3,5)!==mes)continue;for(const n of x.nums){const a=o[n-1];if(!a)continue;r[a]||={t:0,d:{}};r[a].t+=x.tempos;r[a].d[x.disc]=(r[a].d[x.disc]||0)+x.tempos}}return r}
+const sec=(id,t,c)=>{const s=el('section');s.id=id;s.hidden=true;s.innerHTML=`<div class="top"><button class="back" data-go="home" aria-label="Voltar">←</button><img src="${document.querySelector('.top img').src}" alt="SRS"><h1>${t}</h1></div><main>${c}</main>`;document.body.insertBefore(s,$('nav'));s.querySelector('.back').onclick=e=>show(e.currentTarget.dataset.go)};
+const opt=l=>l.map(x=>`<option>${x}</option>`).join('');
+sec('assiduidade','Faltas',`<label for="at1">Turma</label><select id="at1">${opt(TURMAS)}</select><label for="aq">Trimestre</label><select id="aq">${opt(TQ)}</select>
+<div class="card"><h2>1. Números da lista nominal</h2><p>Um nome por linha, pela ordem do número (linha 1 = n.º 1).</p><textarea id="ao" rows="8" aria-label="Lista por número"></textarea><button class="item" id="aok">Confirmar numeração</button></div>
+<div class="card"><h2>2. Livro de ponto</h2><label for="af">Fotografias (pode escolher várias)</label><input type="file" id="af" accept="image/*" multiple><p>Ou acrescente à mão: data | tempo (1 a 6) | disciplina | números</p><textarea id="ax" rows="6" placeholder="03/11/2026 | 1 | Geografia | 4, 9, 12" aria-label="Registos lidos"></textarea><button class="go" id="ag">Conferi, lançar faltas</button></div>
+<div class="err" id="am2" role="status"></div><div class="card"><h2>3. Resumo</h2><label for="amz">Mês</label><select id="amz"><option value="">Todo o trimestre</option>${['09','10','11','12','01','02','03','04','05','06','07'].map(m=>`<option>${m}</option>`).join('')}</select><div class="scroll" id="ar"></div><button class="go" id="fpub">Publicar total de faltas nas pautas</button></div>`);
+sec('boletins','Boletins',`<label for="bt1">Turma</label><select id="bt1">${opt(TURMAS)}</select><label for="bq1">Trimestre</label><select id="bq1">${opt(TQ)}</select><label for="bal">Aluno</label><select id="bal"></select><div class="card"><h2>Preenchimento deste aluno</h2><label for="bc">Comportamento</label><select id="bc"><option value="">—</option>${opt(['NS','S','B','MB','E'])}</select><label for="bj">Faltas justificadas</label><input id="bj" inputmode="numeric"><label for="bo">Observação</label><input id="bo" maxlength="80"><button class="item" id="bg">Guardar dados do aluno</button></div><div class="err" id="bm" role="status"></div><button class="go" id="bp1">Baixar boletim do aluno</button><button class="go" id="bpt">Baixar boletins da turma</button>`);
+const num=()=>{const t=$('at1').value,m=meta(t);$('ao').value=ordem(t).join('\n');$('aok').textContent=m.certa?'✓ Numeração confirmada (guardar alterações)':'Confirmar numeração'};
+function resumo(){const t=$('at1').value,q=$('aq').value,s=somar(t,q,$('amz').value);$('ar').replaceChildren(el('p',`${registos(t,q).length} registo(s) no trimestre.`),tabela(['N.º','Aluno','Por disciplina','Total'],ordem(t).map((a,i)=>[i+1,a,Object.entries(s[a]?.d||{}).map(([d,n])=>`${d}: ${n}`).join(', ')||'—',s[a]?.t||0])))}
+const abrirA=async(manter)=>{try{await lerFaltas();if(!manter)num();resumo()}catch(e){$('am2').textContent=e.message}};
+$('at1').onchange=()=>{$('ax').value='';num();resumo()};$('aq').onchange=$('amz').onchange=resumo;
+$('aok').onclick=async()=>{const t=$('at1').value,l=$('ao').value.split('\n').map(x=>x.trim()).filter(Boolean),m=$('am2');const mal=l.filter(x=>!(alunos[t]||[]).includes(x));
+if(mal.length)return m.textContent='Nome que não está na turma: '+mal[0];if(new Set(l).size!==l.length||l.length!==(alunos[t]||[]).length)return m.textContent=`A lista deve ter os ${(alunos[t]||[]).length} alunos, cada um uma vez.`;
+try{await grava('assiduidade',t+'|#',{...meta(t),ordem:l,certa:true});await abrirA();m.textContent='Numeração guardada.'}catch(e){m.textContent=e.message}};
+const jpeg=async f=>{const i=await createImageBitmap(f),k=Math.min(1,2400/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85).split(',')[1]};
+$('af').onchange=async()=>{const fs=[...$('af').files],m=$('am2'),falhas=[];$('af').disabled=true;for(let i=0;i<fs.length;i++){m.textContent=`A ler a fotografia ${i+1} de ${fs.length}…`;try{const r=await api('/functions/v1/smooth-endpoint',{imagem:await jpeg(fs[i]),tipo:'faltas'});if(!r.linhas?.length)throw 0;$('ax').value+=($('ax').value?'\n':'')+r.linhas.join('\n')}catch(e){falhas.push(fs[i].name)}}
+$('af').disabled=false;$('af').value='';m.textContent=falhas.length?`Não foi possível ler: ${falhas.join(', ')}`:'Leitura terminada. Confira cada linha antes de lançar.'};
+$('ag').onclick=async()=>{const t=$('at1').value,q=$('aq').value,m=$('am2'),n=ordem(t).length;if(!meta(t).certa)return m.textContent='Primeiro confirme a numeração da turma.';
+const juntos={};for(const[i,l]of $('ax').value.split('\n').filter(x=>x.trim()).entries()){const[data,tempo,disc,ns='']=l.split('|').map(x=>x.trim()),nome=(disc||'').toLowerCase().replace(/\./g,''),d=DISC.find(x=>x.toLowerCase()===nome)||({english:'Língua Inglesa',inglês:'Língua Inglesa',mat:'Matemática',lp:'Língua Portuguesa',emc:'Educação Moral e Cívica',evp:'Educação Visual e Plástica'})[nome],te=parseInt(tempo,10),nums=ns&&ns!=='-'?ns.split(/[,;. ]+/).filter(Boolean).map(Number):[];
+if(!/^\d\d\/\d\d\/\d{4}$/.test(data)||!(te>=1&&te<=6)||!d||nums.some(x=>!(Number.isInteger(x)&&x>=1&&x<=n)))return m.textContent=`Corrija a linha ${i+1}: "${l}"`;
+juntos[`${t}|${data}|T${te}`]={q,data,tempo:te,disc:d,tempos:1,nums:[...new Set(nums)]};
+const antigo=`${t}|${data}|${d}`;if(ass[antigo]?.nums.length)juntos[antigo]={...ass[antigo],nums:[]}}
+if(!Object.keys(juntos).length)return m.textContent='Não há linhas para lançar.';$('ag').disabled=true;try{for(const[k,v]of Object.entries(juntos))await grava('assiduidade',k,v);await abrirA(true);$('ax').value='';m.textContent=`${Object.keys(juntos).length} registo(s) lançado(s). A mesma data e tempo substitui, não soma duas vezes.`}catch(e){m.textContent=e.message}$('ag').disabled=false};
+$('fpub').onclick=async()=>{const t=$('at1').value,q=$('aq').value,m=$('am2');if(!meta(t).certa||!registos(t,q).length)return m.textContent='Confirme a numeração e lance faltas primeiro.';if(!confirm(`Publicar o total de faltas da ${t}, ${q}?`))return;const s=somar(t,q),v=Object.fromEntries((alunos[t]||[]).map(a=>[a,s[a]?.t||0]));try{await grava('tf',t+'|'+q,v,true);totais[t+'|'+q]=v;m.textContent='Total publicado. Já aparece na coluna TF das pautas.'}catch(e){m.textContent=e.message}};
+// boletim
+const notaPub=(t,d,q,a)=>{const p=pautas[`${t} · ${d} · ${q}`],n=p?.estado==='Publicada'&&p.notas[a];return n&&(n[0].trim()||n[1].trim())?calcular(...n):null};
+const extra=(t,q,a)=>meta(t).aluno?.[q+'|'+a]||{};
+function quadro(g,x0,t,q,a,logo){const W=421,x=x0+18,w=W-36,qi=TQ.indexOf(q),[classe,turma]=t.split(' '),ex=extra(t,q,a);
+const txt=(s,px,py,tam=7.5,neg,al='left',max=w)=>{g.font=`${neg?'bold ':''}${tam}px Arial`;g.textAlign=al;g.fillStyle='#000';g.fillText(s,px,py,max)},linha=(a1,b1,a2,b2)=>{g.beginPath();g.moveTo(a1,b1);g.lineTo(a2,b2);g.stroke()},caixa=(a1,b1,c,d)=>g.strokeRect(a1,b1,c,d);
+if(logo){g.globalAlpha=.08;g.drawImage(logo,x+60,200,w-120,(w-120)*logo.height/logo.width);g.globalAlpha=1;g.drawImage(logo,x+w-48,30,48,48*logo.height/logo.width)}
+txt('Visto pelo Director',x,40,8,1);linha(x,62,x+88,62);txt('Pembele A. Garcia',x+44,73,7.5,0,'center');txt('____/____/______',x,86);
+['REPÚBLICA DE ANGOLA','GOVERNO PROVINCIAL DE LUANDA','DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO KILAMBA','DIRECÇÃO MUNICIPAL DA EDUCAÇÃO','COMPLEXO ESCOLAR PRIVADO REALEZA DO SABER','BOLETIM DE NOTAS/TRIMESTRAL'].forEach((s,i)=>txt(s,x+w/2+20,44+i*10,7.3,i>3,'center',210));
+txt('NOME DO (A) ALUNO (A): '+a,x,118,8.5,1);txt(`CLASSE: ${classe};  TURMA: ${turma};  SALA Nº: ${({'7.ª B':'13','9.ª A':'10','9.ª B':'09'})[t]||'___'};  PERÍODO: TARDE`,x,132,8,1);txt(`${['Iº','IIº','IIIº'][qi]} TRIMESTRE; ANO LECTIVO: 2026/2027`,x,144,8,1);
+const c=[x,x+w-156,x+w-104,x+w-52,x+w];let y=150;const fila=(v,h=14,neg)=>{v.forEach((s,i)=>{caixa(c[i],y,c[i+1]-c[i],h);txt(String(s),i?(c[i]+c[i+1])/2:c[0]+3,y+h-4,7.5,neg,i?'center':'left',c[i+1]-c[i]-5)});y+=h};
+fila(['DISCIPLINA','MAC','NPT','MT'+(qi+1)],14,1);let soma=0,n=0;for(const d of DISC){const r=notaPub(t,d,q,a);if(r){soma+=r.mt;n++}fila([d==='Língua Inglesa'?'LÍNGUA ESTRANGEIRA':d.toUpperCase(),r?r.mac:'',r?r.pp:'',r?r.mt:''])}
+y+=4;const m=x+w-156,bloco=(h,rot)=>{caixa(x,y,w-156,h);txt(rot,x+3,y+h-4,8,1)};bloco(30,'Avaliação do Comportamento');['NS','S','B','MB','E'].forEach((s,i)=>{const px=m+i*31.2;caixa(px,y,31.2,15);caixa(px,y+15,31.2,15);txt(s,px+15.6,y+11,8,1,'center');if(ex.c===s)txt('X',px+15.6,y+27,10,1,'center')});y+=30;
+const total=totalTF(t,q,a),j=ex.j??0;bloco(30,'Total de faltas');[['Justificadas',total===''?'':j],['Injustificadas',total===''?'':Math.max(0,total-j)]].forEach(([r,v],i)=>{caixa(m+i*78,y,78,15);caixa(m+i*78,y+15,78,15);txt(r,m+i*78+39,y+11,7.5,1,'center');txt(String(v),m+i*78+39,y+26,9,0,'center')});y+=30;
+const media=n===DISC.length?classif(Math.round(soma/n)):'';for(const[r,v]of[['Classificação qualitativa do aluno',media],['Assinatura do (a) Encar. de Educação',''],['OBSERVAÇÃO',ex.o||'']]){bloco(15,r);caixa(m,y,156,15);txt(v,m+4,y+11,7.5,0,'left',150);y+=15}
+txt('Legenda: NS= Não satisfeito; S= Satisfeito; B= Bom; MB= Muito Bom; E= Excelente',x,y+12,6.8);txt('Kilamba, aos ______ de ______________ de 20____',x+w/2,y+30,8,1,'center');txt('O (A) Coorde. de Classe',x+80,y+46,8,1,'center');txt('O Sub Director Pedagógico',x+w-80,y+46,8,1,'center');linha(x+5,y+70,x+155,y+70);linha(x+w-155,y+70,x+w-5,y+70)}
+async function boletins(lista,t,q){const logo=await imagem(document.querySelector('.cab img')?.src||''),telas=[];for(let i=0;i<lista.length;i+=2){const c=el('canvas');c.width=842*2.5;c.height=595*2.5;const g=c.getContext('2d');g.scale(2.5,2.5);g.fillStyle='#fff';g.fillRect(0,0,842,595);g.strokeStyle='#000';g.lineWidth=.5;
+for(const[k,a]of lista.slice(i,i+2).entries())quadro(g,k*421,t,q,a,logo);telas.push(c)}guardar(pdfDe(telas,842,595),`Boletim_${t.replace(/[^\dAB]/g,'')}.pdf`)}
+const aluno=()=>{const t=$('bt1').value,q=$('bq1').value,e=extra(t,q,$('bal').value);$('bc').value=e.c||'';$('bj').value=e.j??'';$('bo').value=e.o||''};
+const turmaB=()=>{const s=$('bal'),a=s.value;s.replaceChildren(...ordem($('bt1').value).map(x=>new Option(x)));if([...s.options].some(o=>o.value===a))s.value=a;aluno()};
+const abrirB=async()=>{try{await carregar(false);await lerFaltas();turmaB()}catch(e){$('bm').textContent=e.message}};
+$('bt1').onchange=turmaB;$('bq1').onchange=$('bal').onchange=aluno;
+$('bg').onclick=async()=>{const t=$('bt1').value,q=$('bq1').value,a=$('bal').value,j=+$('bj').value||0;if(!a)return;if(j<0||j>(totalTF(t,q,a)||0))return $('bm').textContent='As justificadas não podem passar o total de faltas publicado.';const m=meta(t),v={...m,aluno:{...m.aluno,[q+'|'+a]:{c:$('bc').value,j,o:$('bo').value.trim()}}};try{await grava('assiduidade',t+'|#',v);ass[t+'|#']=v;$('bm').textContent='Guardado.'}catch(e){$('bm').textContent=e.message}};
+const baixa=async l=>{await lerFaltas();if(l.length)await boletins(l,$('bt1').value,$('bq1').value)};
+$('bp1').onclick=()=>baixa([$('bal').value].filter(Boolean));$('bpt').onclick=()=>baixa(ordem($('bt1').value));
+// acesso: só direcção, directores de turma e coordenadores de classe
+S.assiduidade='Faltas';S.boletins='Boletins';abrir.assiduidade=abrirA;abrir.boletins=abrirB;
+const antesPerm=permitido;permitido=i=>{if(i==='faltas')i='assiduidade';if(i==='boletim')i='boletins';if(i==='assiduidade'||i==='boletins')return podeTurma()?i:antesPerm('home');return antesPerm(i)};
+const antes4=show;show=i=>{antes4(i);if(!sessao?.perfil||!carregado)return;const ok=podeTurma();document.querySelectorAll('.so-turma').forEach(b=>b.hidden=!ok);const o=$('dk')?.querySelector('[value=boletim]');if(o){o.remove();$('dk').dispatchEvent(new Event('change'))}
+if(['minipauta','documentos','home'].includes(i))lerFaltas().then(()=>{if(i!=='home'&&!$(i).hidden)abrir[i]?.()}).catch(()=>{})};
+for(const id of['tiles','dtiles','ttiles','ktiles','stiles'])if($(id))for(const[k,n,ic]of[['assiduidade','Faltas (livro de ponto)','🗓️'],['boletins','Boletins oficiais','🧾']]){const b=el('button',null,'so-turma');b.append(el('span',ic),n);b.hidden=true;b.onclick=()=>show(k);$(id).append(b)}
+document.querySelectorAll('#cturma main, #cclasse main').forEach(m=>{for(const[k,n]of[['assiduidade','🗓️ Faltas (livro de ponto)'],['boletins','🧾 Boletins oficiais']]){const b=el('button',n,'item');b.onclick=()=>show(k);m.prepend(b)}});
+// ---- sessão que sobrevive a um recarregamento do telemóvel ----
+const SS='srs-sessao';
+const guardaSessao=()=>{try{if(sessao?.refresh&&sessao.perfil&&!sessao.perfil.trocar_senha){const ecra=[...document.querySelectorAll('body>section')].find(s=>!s.hidden)?.id;if(ecra&&!['splash','login','recover','first'].includes(ecra))sessionStorage.setItem(SS,JSON.stringify({r:sessao.refresh,u:sessao.user,ecra,campos:Object.fromEntries(['it','id','iq','io','at1','aq'].filter(i=>$(i)).map(i=>[i,$(i).value]))}))}}catch(e){}};
+setInterval(guardaSessao,1000);addEventListener('pagehide',guardaSessao);
+async function renovar(refresh){const t=await api('/auth/v1/token?grant_type=refresh_token',{refresh_token:refresh});sessao.token=t.access_token;sessao.refresh=t.refresh_token;return t}
+setInterval(()=>{if(sessao?.refresh)renovar(sessao.refresh).then(guardaSessao).catch(()=>{})},45*60000);
+async function retomar(){let s;try{s=JSON.parse(sessionStorage.getItem(SS))}catch(e){}if(!s)return;
+try{sessao={user:s.u,token:null,senha:null};const t=await renovar(s.r);
+const[p]=await api(`/rest/v1/perfis?id=eq.${t.user.id}&select=nome,ativo,trocar_senha,funcoes(funcao)`);if(!p||!p.ativo||p.trocar_senha)throw 0;p.id=t.user.id;sessao.perfil=p;
+await carregarAlunos();await iniciarDados();destino();for(const[i,v]of Object.entries(s.campos||{}))if($(i))$(i).value=v;if(s.ecra)show(s.ecra);for(const[i,v]of Object.entries(s.campos||{}))if($(i))$(i).value=v;guardaSessao()}
+catch(e){sessao=null;try{sessionStorage.removeItem(SS)}catch(x){}show('login')}}
+setTimeout(retomar,0);
+// ---- câmara dentro do sistema (não sai do navegador) ----
+let fluxo=null;const cam=el('div');cam.id='camara';cam.hidden=true;const vid=el('video');vid.playsInline=true;vid.muted=true;vid.autoplay=true;
+const tirar=el('button','📷 Capturar','go'),fechar=el('button','Fechar','item');tirar.type=fechar.type='button';cam.append(vid,tirar,fechar);document.body.append(cam);
+let destinoFoto=null;const parar=()=>{fluxo?.getTracks().forEach(t=>t.stop());fluxo=null;cam.hidden=true};fechar.onclick=parar;
+async function abrirCamara(input){destinoFoto=input;try{fluxo=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1920}},audio:false});vid.srcObject=fluxo;cam.hidden=false;await vid.play()}
+catch(e){parar();estado('⚠ Não foi possível abrir a câmara. Permita o acesso à câmara neste site.',6000)}}
+tirar.onclick=()=>{if(!vid.videoWidth)return;const c=el('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);c.toBlob(b=>{const d=new DataTransfer();d.items.add(new File([b],`foto-${Date.now()}.jpg`,{type:'image/jpeg'}));destinoFoto.files=d.files;parar();destinoFoto.dispatchEvent(new Event('change',{bubbles:true}))},'image/jpeg',.92)};
+for(const id of['if','af','foto']){const i=$(id);if(!i)continue;const b=el('button','📷 Tirar foto agora','go');b.type='button';b.onclick=()=>abrirCamara(i);i.before(b)}
+document.addEventListener('visibilitychange',()=>document.hidden&&parar());
 // leitura por IA
 const nota=document.querySelector('#importar .note');nota.textContent='Escolha a turma e o tipo de nota, depois tire a foto. A IA lança em rascunho; confira antes de publicar.';
 const ia=el('button','✨ Ler fotografia com IA','go');ia.type='button';$('iv').after(ia);
@@ -1066,7 +1154,6 @@ const vMiniAtualizar=()=>abrir.minipauta();q.onchange=()=>{certo='';msg.textCont
 <style>#srs-admin-switcher:has(>button:only-child){display:none!important}#nav #mais{position:fixed!important;left:12px!important;top:calc(env(safe-area-inset-top,0px) + 14px)!important;bottom:auto!important;width:44px;height:44px;border-radius:50%!important}</style>
 <script>
 (()=>{
-if(window.top!==window.self){document.documentElement.innerHTML='';return}
 // regresso ao painel de administrador (o nome vem do cartão preenchido no início de sessão)
 const v=document.createElement('button');v.type='button';v.id='volta-adm';v.textContent='← Voltar ao ADM';v.hidden=true;v.onclick=()=>show('direcao');document.body.append(v);
 let adm=false;const ver=()=>{const c=document.querySelector('#home .who')?.textContent||'';if(c.includes('Administrador'))adm=true;
@@ -1078,9 +1165,10 @@ let ultimo=Date.now();['pointerdown','keydown','scroll','touchstart'].forEach(e=
 setInterval(()=>{const l=document.getElementById('login'),s=document.getElementById('splash');if(Date.now()-ultimo>12e5&&l.hidden&&s.hidden){ultimo=Date.now();document.querySelector('#perfil [data-go="login"]')?.click()}},30000);
 // travão a tentativas repetidas de entrada
 const fl=document.getElementById('fl'),entrarAntes=fl.onsubmit;let falhas=0,bloqueado=0;
-fl.onsubmit=async e=>{e.preventDefault();const m=document.getElementById('el');if(Date.now()<bloqueado)return m.textContent=`Muitas tentativas. Espere ${Math.ceil((bloqueado-Date.now())/1000)} s.`;
+fl.onsubmit=async e=>{e.preventDefault();const m=document.getElementById('el');if(window.top!==window.self)return m.textContent='Pré-visualização: para entrar, abra o endereço do site no Chrome.';if(Date.now()<bloqueado)return m.textContent=`Muitas tentativas. Espere ${Math.ceil((bloqueado-Date.now())/1000)} s.`;
 await entrarAntes(e);if(/errad/.test(m.textContent)){if(++falhas>=5){bloqueado=Date.now()+60000;falhas=0}}else falhas=0};
 })();
 </script>
 <style>#volta-adm{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);z-index:100000;padding:12px 16px;border:2px solid #FFD91A;border-radius:999px;background:#C4121A;color:#fff;font-weight:700;box-shadow:0 3px 12px #0005}body.e-adm #srs-admin-switcher{display:none!important}@media print{#volta-adm{display:none}}</style>
+<style>#camara{position:fixed;inset:0;z-index:100001;background:#000;display:flex;flex-direction:column;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px)}#camara video{flex:1;min-height:0;width:100%;object-fit:contain}#camara .go{margin-top:10px;background:#C4121A}</style>
 </body></html>
