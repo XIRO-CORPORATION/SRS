@@ -539,8 +539,17 @@ document.body.insertBefore(s,$('nav'));s.querySelector('.back').onclick=e=>show(
 const pend=[],feitos=new Set();let linhas=[],ctx=null;
 const norm=x=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean);
 const dist=(a,b)=>{let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let d=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,d+(a[i-1]!==b[j-1]));d=t}}return r[b.length]};
-function achar(nome,lista){const q=norm(nome);if(!q.length)return'';if(q.length===1){const u=lista.filter(a=>norm(a).includes(q[0]));return u.length===1?u[0]:''}const c=lista.map(a=>{const n=norm(a),livre=[...n];let ok=0;for(const t of q){const k=livre.findIndex(u=>u===t||(t.length>3&&dist(t,u)<(t.length>5?3:2)));if(k>=0){ok++;livre.splice(k,1)}}const exato=q.join(' ')===n.join(' ');return{a,p:exato?2:ok<2?0:ok/Math.min(q.length,n.length)+ok/n.length/10}}).sort((x,y)=>y.p-x.p);
-return c[0]&&c[0].p>=.8&&(!c[1]||c[0].p-c[1].p>.04)?c[0].a:''}
+const semPart=x=>norm(x).filter(t=>!['de','da','do','dos','das','e'].includes(t));
+// semelhança entre duas palavras; uma inicial ("L.") vale pela palavra que começa assim
+const parec=(a,b)=>{if(a===b)return 1;if(a.length===1||b.length===1)return a[0]===b[0]?.8:0;const m=Math.min(a.length,b.length),d=dist(a,b);if(m>3&&d<2)return .85;if(m>4&&d<3)return .7;if(m>3&&(a.startsWith(b)||b.startsWith(a)))return .7;return 0};
+function pontua(q,n){const livre=[...n];let soma=0,fortes=0;const pares=q.map(t=>{let m=0,k=-1;livre.forEach((u,i)=>{const s=parec(t,u);if(s>m){m=s;k=i}});if(k<0)return 0;soma+=m;if(t.length>1&&livre[k].length>1&&m>=.7)fortes++;livre.splice(k,1);return m});
+const primeiro=parec(q[0],n[0]),ultimo=parec(q.at(-1),n.at(-1));return{p:soma/Math.min(q.length,n.length)+soma/Math.max(q.length,n.length)/10+(primeiro>=.7?.1:0)+(ultimo>=.7?.1:0),fortes,primeiro,ultimo}}
+const candidatos=(nome,lista)=>{const q=semPart(nome);return q.length?lista.map(a=>({a,...pontua(q,semPart(a)),igual:norm(nome).join(' ')===norm(a).join(' ')})).sort((x,y)=>(y.igual-x.igual)||(y.p-x.p)):[]};
+function achar(nome,lista){const q=semPart(nome);if(!q.length)return'';const c=candidatos(nome,lista);if(c[0]?.igual)return c[0].a;
+if(q.length===1){const u=lista.filter(a=>semPart(a).includes(q[0]));return u.length===1?u[0]:''}
+const[x,y]=c;return x&&x.fortes>=2&&x.primeiro>=.7&&x.p>=.95&&(!y||y.fortes<2||x.p-y.p>.12)?x.a:''}
+// sugestão para os que sobram: só entre alunos ainda sem nota nesta folha, para uma pessoa confirmar
+function sugerir(nome,livres){const[x,y]=candidatos(nome,livres);return x&&x.primeiro>=.7&&(!y||x.p-y.p>.08)?x.a:''}
 const valida=v=>{const t=String(v).trim().replace(',','.');return t!==''&&Number(t)>=0&&Number(t)<=20};
 function ler(l,tipo){const mm=l.match(/^(.*?)[\s|,;:\-]*\bMAC\b\s*[:=]?\s*(\?|\d+(?:[.,]\d+)?)?/i);
 if(mm){const npt=l.match(/\bNPT\b\s*[:=]?\s*(\?|\d+(?:[.,]\d+)?)?/i),a=mm[2]||'?',b=npt?.[1]||'?';return{nome:mm[1].replace(/^\s*\d{1,3}\s*[.)\-|]?\s+/,'').trim(),n:tipo==='mp'?[a,b]:tipo==='pt'?[b]:[a]}}
@@ -550,7 +559,7 @@ function lancar(c,aluno,n){const k=chave(c),p=pautas[k]||={notas:{},estado:'Em p
 if(c.o==='ac')r[0]=(r[0]+' '+v[0]).trim();else if(c.o==='pt')r[1]=v[0];else{r[0]=v[0];r[1]=v[1]}return true}
 const escolha=(t,sel)=>{const x=el('select');x.add(new Option('— escolher aluno —',''));(alunos[t]||[]).forEach(a=>x.add(new Option(a)));x.value=sel;return x};
 const campos=(c,n)=>Array.from({length:c.o==='mp'?2:1},(_,i)=>{const x=el('input');x.value=n[i]||'';x.inputMode='decimal';x.setAttribute('aria-label',c.o==='mp'?['MAC','Prova'][i]:'Nota');x.placeholder=c.o==='mp'?['MAC','Prova'][i]:'Nota';return x});
-function vPend(){lista('ip',pend.map((p,i)=>{const d=linha(`${p.c.t} · ${p.c.d} · ${p.c.q}: "${p.texto}" — ${p.motivo}`),a=escolha(p.c.t,p.aluno),cs=campos(p.c,p.n),b=el('button','Lançar','soft'),x=el('button','Ignorar','soft');b.onclick=()=>{const n=cs.map(q=>q.value);if(!a.value||!n.every(valida))return $('ie').textContent='Escolha o aluno e escreva a nota (0 a 20).';if(!lancar(p.c,a.value,n))return $('ie').textContent='Essa pauta já está publicada.';pend.splice(i,1);$('ie').textContent='';vPend()};x.onclick=()=>{pend.splice(i,1);vPend()};d.append(a,...cs,b,x);return d}),'Nada por verificar.')}
+function vPend(){lista('ip',pend.map((p,i)=>{const d=linha(`${p.c.t} · ${p.c.d} · ${p.c.q}: "${p.texto}" — ${p.motivo}`),a=escolha(p.c.t,p.aluno),cs=campos(p.c,p.n),b=el('button','Lançar','soft'),x=el('button','Ignorar','soft');b.onclick=()=>{const n=cs.map(q=>q.value);if(!a.value||!n.every(valida))return $('ie').textContent='Escolha o aluno e escreva a nota (0 a 20).';if(!lancar(p.c,a.value,n))return $('ie').textContent='Essa pauta já está publicada.';pend.splice(i,1);$('ie').textContent='';vPend()};x.onclick=()=>{pend.splice(i,1);vPend()};a.onchange=()=>{p.aluno=a.value;p.sugerido=false};d.append(a,...cs,b,x);return d}),'Nada por verificar.')}
 const limpar=()=>{linhas=[];$('ir').replaceChildren();$('ia').hidden=true;$('ie').textContent=''};
 ['it','id','iq','io','ix'].forEach(i=>$(i).addEventListener('input',limpar));
 $('if').onchange=()=>{const f=$('if').files[0];$('iv').replaceChildren();if(f){const i=el('img');i.src=URL.createObjectURL(f);i.alt='Fotografia da lista';i.style.maxWidth='100%';$('iv').append(i)}};
@@ -572,6 +581,7 @@ const b={c,marca,ok:[],pend:[]},usados=new Set();
 for(const texto of linhasIA){const r=ler(texto,c.o),a=achar(r.nome,alunos[c.t]||[]),boa=r.n.length===(c.o==='mp'?2:1)&&r.n.every(valida);
 if(a&&boa&&!usados.has(a)){const antes=[...(pautas[chave(c)]?.notas[a]||['',''])];lancar(c,a,r.n);usados.add(a);b.ok.push({a,antes,n:r.n,um:norm(r.nome).length===1})}
 else{const p={c,texto,aluno:a,n:r.n,motivo:!a?'nome não localizado ou repetido em vários alunos':usados.has(a)?'aluno repetido na folha':'nota em falta ou ilegível'};pend.push(p);b.pend.push(p)}}
+for(const p of b.pend){if(p.aluno)continue;const s=sugerir(ler(p.texto,c.o).nome,(alunos[c.t]||[]).filter(a=>!usados.has(a)));if(s){p.aluno=s;usados.add(s);p.sugerido=true;p.motivo='sugestão do sistema, confirme o nome'}}
 feitos.add(marca);lote=b;rever();vPend()};
 function rever(){const b=lote;$('ir').replaceChildren(el('h3',`${b.ok.filter(x=>!x.fora).length} lançada(s) em rascunho. Confira:`));
 for(const x of b.ok){if(x.fora)continue;const d=linha(`${x.a}${x.um?' ⚠️ só um nome na folha, confirme':''}`),cs=campos(b.c,x.n),r=el('button','Retirar','soft');
